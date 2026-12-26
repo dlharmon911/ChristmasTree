@@ -132,7 +132,7 @@ static bool c_app_initialize(c_app_t* app)
 
 		c_vec3_t position = tree->m_anchors[eligible[pick]];
 
-		position.m_y -= app->m_config.m_ornament_scale * 0.5f; // hang just below the branch
+		//position.m_y -= app->m_config.m_ornament_scale * 0.25f; // hang just below the branch
 		app->m_data.m_ornaments[i].m_position = position;
 		app->m_data.m_ornaments[i].m_hue = c_rand_int(0, 360);
 	}

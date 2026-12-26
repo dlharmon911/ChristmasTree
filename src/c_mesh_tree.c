@@ -168,7 +168,7 @@ static bool c_mesh_generate_add_leaves(c_vertex_t** vertices, int32_t* vertex_co
 	return true;
 }
 
-bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t num_points, float radius, float height, int32_t stump_count, float stump_radius, ALLEGRO_COLOR color)
+bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t num_points, float scale, float height, int32_t stump_count, float stump_radius, ALLEGRO_COLOR color)
 {
 	c_vertex_t* vertices = NULL;
 	int32_t* indices = NULL;
@@ -179,6 +179,7 @@ bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t nu
 	int32_t index_capacity = 0;
 	int32_t mesh_vertex_count = 0;
 	bool rv = false;
+	float radius = 1.0f; // base radius of the tree, before scaling
 
 	if (!mesh || !decl || num_points < 4 || stump_count < 3)
 	{
@@ -257,7 +258,7 @@ bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t nu
 	}
 
 	c_vertex_center_y_only(vertices, vertex_count);
-	c_vertex_scale_to_fit(vertices, vertex_count, 1.0f, 2.0f, 1.0f);
+	c_vertex_scale_to_fit(vertices, vertex_count, scale, height, scale);
 
 	for (int32_t i = 0; i < num_points; ++i)
 	{
