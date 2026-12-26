@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="ChristmasTree.vcxproj" />
+  <Project Path="ChristmasTree.vcxproj" Id="6fb1be21-e3f7-48d0-bb2c-c65437ee9be8" />
 </Solution>

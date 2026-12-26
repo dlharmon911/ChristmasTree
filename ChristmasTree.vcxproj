@@ -155,11 +155,13 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <None Include="config.ini" />
     <None Include="packages.config" />
     <None Include="README.md" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\c_allegro.c" />
+    <ClCompile Include="src\c_config.c" />
     <ClCompile Include="src\c_index.c" />
     <ClCompile Include="src\c_mesh.c" />
     <ClCompile Include="src\c_mesh_star.c" />

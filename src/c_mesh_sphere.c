@@ -194,7 +194,7 @@ void c_mesh_destroy(c_mesh_t* mesh)
 	al_free(mesh);
 }
 
-bool c_mesh_generate_sphere(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t num_points, float radius, ALLEGRO_COLOR color)
+bool c_mesh_generate_sphere(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t num_points, float scale, ALLEGRO_COLOR color)
 {
 	c_vertex_t* vertices = NULL;
 	int32_t* indices = NULL;
@@ -210,7 +210,7 @@ bool c_mesh_generate_sphere(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t n
 
     *mesh = NULL;
 
-	vertices = _c_generate_fibonacci_sphere((int32_t)num_points, radius, color);
+	vertices = _c_generate_fibonacci_sphere((int32_t)num_points, 1.0f, color);
 
     if (!vertices)
     {
@@ -236,7 +236,7 @@ bool c_mesh_generate_sphere(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t n
 
     c_vertex_calculate_normals(vertices, (int32_t)num_points, indices, index_count);
     c_vertex_center(vertices, (int32_t)num_points);
-    c_vertex_scale_to_fit(vertices, (int32_t)num_points, C_ORNAMENT_SIZE, C_ORNAMENT_SIZE, C_ORNAMENT_SIZE);
+    c_vertex_scale_to_fit(vertices, (int32_t)num_points, scale, scale, scale);
 
 
 	*result = (c_mesh_t){ 0 };

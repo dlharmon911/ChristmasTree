@@ -12,6 +12,9 @@ static bool c_app_initialize(c_app_t* app)
 		return false;
 	}
 
+	c_config_load(&app->m_config, "config.ini");
+
+	al_set_new_window_title(C_APP_TITLE);
     al_set_new_display_option(ALLEGRO_DEPTH_SIZE, 24, ALLEGRO_SUGGEST);// Enable depth buffer
     al_set_new_display_flags(ALLEGRO_WINDOWED | ALLEGRO_RESIZABLE | ALLEGRO_PROGRAMMABLE_PIPELINE | ALLEGRO_OPENGL | ALLEGRO_OPENGL_3_0);
 
@@ -41,7 +44,6 @@ static bool c_app_initialize(c_app_t* app)
 	al_register_event_source(app->m_event_queue, al_get_keyboard_event_source());
 	al_register_event_source(app->m_event_queue, al_get_mouse_event_source());
 
-
 	app->m_data.m_vertex_decl = c_vertex_declaration_create();
 	if (NULL == app->m_data.m_vertex_decl)
 	{
@@ -59,20 +61,19 @@ static bool c_app_initialize(c_app_t* app)
 
 	srand((unsigned int)time(NULL));
 
-	float star_thickness = C_STAR_RADIUS * 0.1f; // 10% of the star radius
-	if (!c_mesh_generate_star(&app->m_data.m_meshes[C_MESH_TYPE_STAR], app->m_data.m_vertex_decl, (size_t)C_STAR_POINTS, C_STAR_RADIUS, star_thickness, al_map_rgb(255, 255, 255)))
+	if (!c_mesh_generate_star(&app->m_data.m_meshes[C_MESH_TYPE_STAR], app->m_data.m_vertex_decl, (size_t)app->m_config.m_star_points, app->m_config.m_star_scale, app->m_config.m_star_thickness, al_map_rgb(255, 255, 255)))
     {
 		fprintf(stderr, "failed to create star mesh!\n");
         return false;
     }
 
-	if (!c_mesh_generate_sphere(&app->m_data.m_meshes[C_MESH_TYPE_SPHERE], app->m_data.m_vertex_decl, (size_t)C_ORNAMENT_POINTS, C_ORNAMENT_RADIUS, al_map_rgb(255, 255, 255)))
+	if (!c_mesh_generate_sphere(&app->m_data.m_meshes[C_MESH_TYPE_SPHERE], app->m_data.m_vertex_decl, (size_t)app->m_config.m_ornament_points, app->m_config.m_ornament_scale, al_map_rgb(255, 255, 255)))
 	{
 		fprintf(stderr, "failed to create sphere mesh!\n");
 		return false;
 	}
 
-	if (!c_mesh_generate_tree(&app->m_data.m_meshes[C_MESH_TYPE_TREE], app->m_data.m_vertex_decl, C_TREE_POINTS, C_TREE_BASE_RADIUS, C_TREE_HEIGHT, al_map_rgb(139, 69, 19)))
+	if (!c_mesh_generate_tree(&app->m_data.m_meshes[C_MESH_TYPE_TREE], app->m_data.m_vertex_decl, app->m_config.m_tree_points, app->m_config.m_tree_base_radius, app->m_config.m_tree_height, app->m_config.m_tree_stump_count, app->m_config.m_tree_stump_radius, al_map_rgb(139, 69, 19)))
 	{
 		fprintf(stderr, "failed to create tree mesh!\n");
 		return false;
@@ -87,22 +88,56 @@ static bool c_app_initialize(c_app_t* app)
 
 	const c_mesh_t* tree = app->m_data.m_meshes[C_MESH_TYPE_TREE];
 
-	// anchors are ordered bottom to top, so squaring a uniform value favors low indices (more ornaments near the bottom)
-	for (size_t i = 0; i < C_ORNAMENT_COUNT; ++i)
+	// only branches far enough from the star are eligible; the list stays ordered bottom to top
+	int32_t* eligible = (int32_t*)al_malloc(sizeof(int32_t) * (size_t)tree->m_anchor_count);
+	if (!eligible)
+	{
+		return false;
+	}
+
+	c_vec3_t star_position = { 0.0f, app->m_config.m_star_height, 0.0f };
+	int32_t eligible_count = 0;
+	for (int32_t i = 0; i < tree->m_anchor_count; ++i)
+	{
+		c_vec3_t offset = c_vec3_sub(tree->m_anchors[i], star_position);
+		if (c_vec3_dot(offset, offset) >= app->m_config.m_star_clearance * app->m_config.m_star_clearance)
+		{
+			eligible[eligible_count++] = i;
+		}
+	}
+
+	if (eligible_count == 0)
+	{
+		al_free(eligible);
+		fprintf(stderr, "no room for ornaments!\n");
+		return false;
+	}
+
+	app->m_data.m_ornaments = (c_ornament_t*)al_malloc(sizeof(c_ornament_t) * (size_t)app->m_config.m_ornament_count);
+	if (!app->m_data.m_ornaments)
+	{
+		fprintf(stderr, "failed to allocate memory for ornaments!\n");
+		return false;
+	}
+
+	// squaring a uniform value favors low indices (more ornaments near the bottom)
+	for (size_t i = 0; i < (size_t)app->m_config.m_ornament_count; ++i)
 	{
 		float u = c_rand_float(0.0f, 1.0f);
-		int32_t anchor = (int32_t)(u * u * (float)tree->m_anchor_count);
-		if (anchor >= tree->m_anchor_count)
+		int32_t pick = (int32_t)(u * u * (float)eligible_count);
+		if (pick >= eligible_count)
 		{
-			anchor = tree->m_anchor_count - 1;
+			pick = eligible_count - 1;
 		}
 
-		c_vec3_t position = tree->m_anchors[anchor];
+		c_vec3_t position = tree->m_anchors[eligible[pick]];
 
-		position.m_y -= C_ORNAMENT_SIZE * 0.5f; // hang just below the branch
+		position.m_y -= app->m_config.m_ornament_scale * 0.5f; // hang just below the branch
 		app->m_data.m_ornaments[i].m_position = position;
 		app->m_data.m_ornaments[i].m_hue = c_rand_int(0, 360);
 	}
+
+	al_free(eligible);
 
 	app->m_data.m_angle = 0.0f;
 
@@ -163,6 +198,8 @@ static void c_app_shutdown(c_app_t* app)
 		app->m_display = NULL;
 	}
 
+	c_config_save(&app->m_config, "config.ini");
+
 	c_allegro_shutdown();
 }
 
@@ -202,7 +239,7 @@ static void c_draw_tree(const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM*
 }
 
 
-static void c_draw_star(const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM* camera, const c_mesh_t* mesh, ALLEGRO_SHADER* shader)
+static void c_draw_star(const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM* camera, const c_mesh_t* mesh, ALLEGRO_SHADER* shader, float star_height)
 {
 	if (!model || !camera || !mesh || !shader)
 	{
@@ -219,7 +256,7 @@ static void c_draw_star(const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM*
 
 	ALLEGRO_TRANSFORM star_model;
 	al_identity_transform(&star_model);
-	al_translate_transform_3d(&star_model, 0.0f, 1.0f, 0.0f); // Position the star on top of the tree
+	al_translate_transform_3d(&star_model, 0.0f, star_height, 0.0f); // Position the star on top of the tree
 	al_compose_transform(&star_model, model);
 
 	ALLEGRO_TRANSFORM modelview = star_model;
@@ -240,7 +277,7 @@ static void c_draw_star(const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM*
 	c_mesh_draw(mesh);
 }
 
-static void c_draw_ornaments(const c_ornament_t* ornaments, const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM* camera, const c_mesh_t* mesh, ALLEGRO_SHADER* shader)
+static void c_draw_ornaments(const c_ornament_t* ornaments, int32_t ornament_count, const ALLEGRO_TRANSFORM* model, const ALLEGRO_TRANSFORM* camera, const c_mesh_t* mesh, ALLEGRO_SHADER* shader)
 {
 	if (!ornaments || !model || !camera || !mesh || !shader)
 	{
@@ -250,7 +287,7 @@ static void c_draw_ornaments(const c_ornament_t* ornaments, const ALLEGRO_TRANSF
 	float camera_pos[3] = { 0.0f, 0.0f, 0.0f };
 	float light_dir[3] = { 0.4f, 0.8f, 0.6f }; // Normalize in C or shader
 
-	for (size_t i = 0; i < C_ORNAMENT_COUNT; ++i)
+	for (size_t i = 0; i < (size_t)ornament_count; ++i)
 	{
 		const c_ornament_t* ornament = &ornaments[i];
 		ALLEGRO_COLOR tint = al_color_hsv((float)ornament->m_hue, 1.0f, 1.0f);
@@ -276,19 +313,19 @@ static void c_draw_ornaments(const c_ornament_t* ornaments, const ALLEGRO_TRANSF
 	}
 }
 
-static void c_app_render(const c_data_t* data)
+static void c_app_render(const c_app_t* app)
 {
 	ALLEGRO_BITMAP* target = al_get_target_bitmap();
 
-	al_use_shader(data->m_shader);
+	al_use_shader(app->m_data.m_shader);
+
+	al_set_blender(ALLEGRO_ADD, ALLEGRO_ONE, ALLEGRO_ZERO);
 	al_set_render_state(ALLEGRO_DEPTH_TEST, 1);
+	al_set_render_state(ALLEGRO_DEPTH_FUNCTION, ALLEGRO_RENDER_LESS);
+	al_set_render_state(ALLEGRO_WRITE_MASK, ALLEGRO_MASK_RGBA | ALLEGRO_MASK_DEPTH);
 
     al_clear_to_color(al_map_rgb(0, 0, 128)); // Clear background to blue
     al_clear_depth_buffer(1.); // Clear depth to infinitely far away
-
-    al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_INVERSE_ALPHA);
-    al_set_render_state(ALLEGRO_DEPTH_TEST, 1);
-    al_set_render_state(ALLEGRO_WRITE_MASK, ALLEGRO_MASK_RGBA);
 
     // Set up projection matrix
     ALLEGRO_TRANSFORM projection;
@@ -300,6 +337,7 @@ static void c_app_render(const c_data_t* data)
     // Set up modelview matrix
     ALLEGRO_TRANSFORM model;
     al_identity_transform(&model);
+	al_rotate_transform_3d(&model, 0.0f, 1.0f, 0.0f, app->m_data.m_angle); // Rotate around Y-axis
     al_translate_transform_3d(&model, 0.0f, 0.0f, -1.75f); // Translate
 
     ALLEGRO_TRANSFORM camera;
@@ -309,9 +347,9 @@ static void c_app_render(const c_data_t* data)
         0.0f, 1.0f, 0.0f // Up
     );
 
-	c_draw_tree(&model, &camera, data->m_meshes[C_MESH_TYPE_TREE], data->m_shader);
-	c_draw_star(&model, &camera, data->m_meshes[C_MESH_TYPE_STAR], data->m_shader);
-	c_draw_ornaments(data->m_ornaments, &model, &camera, data->m_meshes[C_MESH_TYPE_SPHERE], data->m_shader);
+	c_draw_tree(&model, &camera, app->m_data.m_meshes[C_MESH_TYPE_TREE], app->m_data.m_shader);
+	c_draw_star(&model, &camera, app->m_data.m_meshes[C_MESH_TYPE_STAR], app->m_data.m_shader, app->m_config.m_star_height);
+	c_draw_ornaments(app->m_data.m_ornaments, app->m_config.m_ornament_count, &model, &camera, app->m_data.m_meshes[C_MESH_TYPE_SPHERE], app->m_data.m_shader);
 
 	al_set_render_state(ALLEGRO_DEPTH_TEST, 0);
 	al_use_shader(NULL);
@@ -324,7 +362,7 @@ static void c_app_update(c_app_t* app)
 	// Update logic here (e.g., animations, physics, etc.)
     app->m_data.m_angle += 0.01f; // Increment the angle for rotation
 
-	for (size_t i = 0; i < C_ORNAMENT_COUNT; ++i)
+	for (size_t i = 0; i < (size_t)app->m_config.m_ornament_count; ++i)
 	{
 		app->m_data.m_ornaments[i].m_hue = (app->m_data.m_ornaments[i].m_hue + 1) % 360; // Increment hue for color cycling
 	}
@@ -338,13 +376,29 @@ static void c_app_input(c_app_t* app)
 	{
 		al_get_next_event(app->m_event_queue, &event);
 
-		if (event.type == ALLEGRO_EVENT_DISPLAY_CLOSE)
+		switch (event.type)
+		{
+		case ALLEGRO_EVENT_DISPLAY_CLOSE:
 		{
 			app->m_running = false;
-		}
-		else if (event.type == ALLEGRO_EVENT_TIMER)
+		} break;
+		case ALLEGRO_EVENT_DISPLAY_RESIZE:
+		{
+			al_acknowledge_resize(app->m_display);
+			app->m_update_needed = true;
+		} break;
+		case ALLEGRO_EVENT_TIMER:
 		{
 			app->m_update_needed = true;
+		} break;
+		case ALLEGRO_EVENT_KEY_UP:
+		{
+			if (event.keyboard.keycode == ALLEGRO_KEY_ESCAPE)
+			{
+				app->m_running = false;
+			}
+		} break;
+		default:break;
 		}
 	}
 }
@@ -364,7 +418,7 @@ int32_t main(int32_t argc, char** argv)
 			if (app.m_update_needed)
 			{
 				c_app_update(&app);
-				c_app_render(&app.m_data);
+				c_app_render(&app);
 				app.m_update_needed = false;
 			}
 

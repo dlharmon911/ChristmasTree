@@ -148,6 +148,26 @@ void c_vertex_center(c_vertex_t* vertices, int32_t vertex_count)
 	}
 }
 
+void c_vertex_center_x_only(c_vertex_t* vertices, int32_t vertex_count)
+{
+	if (!vertices || vertex_count <= 0)
+	{
+		return;
+	}
+	float min_x = FLT_MAX;
+	float max_x = -FLT_MAX;
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		if (vertices[i].m_position.m_x < min_x) min_x = vertices[i].m_position.m_x;
+		if (vertices[i].m_position.m_x > max_x) max_x = vertices[i].m_position.m_x;
+	}
+	float center_x = (min_x + max_x) / 2.0f;
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		vertices[i].m_position.m_x -= center_x;
+	}
+}
+
 void c_vertex_center_y_only(c_vertex_t* vertices, int32_t vertex_count)
 {
 	if (!vertices || vertex_count <= 0)
@@ -165,6 +185,26 @@ void c_vertex_center_y_only(c_vertex_t* vertices, int32_t vertex_count)
 	for (int32_t i = 0; i < vertex_count; ++i)
 	{
 		vertices[i].m_position.m_y -= center_y;
+	}
+}
+
+void c_vertex_center_z_only(c_vertex_t* vertices, int32_t vertex_count)
+{
+	if (!vertices || vertex_count <= 0)
+	{
+		return;
+	}
+	float min_z = FLT_MAX;
+	float max_z = -FLT_MAX;
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		if (vertices[i].m_position.m_z < min_z) min_z = vertices[i].m_position.m_z;
+		if (vertices[i].m_position.m_z > max_z) max_z = vertices[i].m_position.m_z;
+	}
+	float center_z = (min_z + max_z) / 2.0f;
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		vertices[i].m_position.m_z -= center_z;
 	}
 }
 
@@ -212,5 +252,41 @@ void c_vertex_scale_to_fit(c_vertex_t* vertices, int32_t vertex_count, float sx,
 		vertices[i].m_position.m_x *= scale_x;
 		vertices[i].m_position.m_y *= scale_y;
 		vertices[i].m_position.m_z *= scale_z;
+	}
+}
+
+void c_vertex_scale_x_only(c_vertex_t* vertices, int32_t vertex_count, float scale)
+{
+	if (!vertices || vertex_count <= 0)
+	{
+		return;
+	}
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		vertices[i].m_position.m_x *= scale;
+	}
+}
+
+void c_vertex_scale_y_only(c_vertex_t* vertices, int32_t vertex_count, float scale)
+{
+	if (!vertices || vertex_count <= 0)
+	{
+		return;
+	}
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		vertices[i].m_position.m_y *= scale;
+	}
+}
+
+void c_vertex_scale_z_only(c_vertex_t* vertices, int32_t vertex_count, float scale)
+{
+	if (!vertices || vertex_count <= 0)
+	{
+		return;
+	}
+	for (int32_t i = 0; i < vertex_count; ++i)
+	{
+		vertices[i].m_position.m_z *= scale;
 	}
 }

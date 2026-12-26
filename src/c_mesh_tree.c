@@ -1,7 +1,7 @@
 #include "c_common.h"
 
-#define C_TREE_PI 3.14159265358979323846f
-#define C_TREE_TRUNK_BARE 0.2f // fraction of the tree height left bare at the bottom so the trunk shows
+#define C_TREE_TRUNK_BARE 0.1f // fraction of the tree height left bare at the bottom so the trunk shows
+#define C_TREE_MAX_DROP 0.05f // most a branch tip may sit below its start, as a fraction of the tree height
 
 static const ALLEGRO_COLOR leaf_color = { 0.0f, 0.5f, 0.0f, 1.0f }; // green color for the leaves
 
@@ -33,31 +33,11 @@ static bool c_mesh_tree_add_triangle(c_vertex_t** vertices, int32_t* vertex_coun
 	return true;
 }
 
-static c_vec3_t c_tree_add(c_vec3_t a, c_vec3_t b)
-{
-	return (c_vec3_t){ a.m_x + b.m_x, a.m_y + b.m_y, a.m_z + b.m_z };
-}
-
-static c_vec3_t c_tree_scale(c_vec3_t a, float s)
-{
-	return (c_vec3_t){ a.m_x * s, a.m_y * s, a.m_z * s };
-}
-
-static c_vec3_t c_tree_normalize(c_vec3_t a)
-{
-	float length = sqrtf(c_vec3_dot(a, a));
-	if (length < 1e-6f)
-	{
-		return (c_vec3_t){ 0.0f, 1.0f, 0.0f };
-	}
-	return c_tree_scale(a, 1.0f / length);
-}
-
 // two unit vectors perpendicular to axis (and to each other)
 static void c_tree_basis(c_vec3_t axis, c_vec3_t* u, c_vec3_t* w)
 {
 	c_vec3_t helper = (fabsf(axis.m_y) < 0.99f) ? (c_vec3_t){ 0.0f, 1.0f, 0.0f } : (c_vec3_t){ 1.0f, 0.0f, 0.0f };
-	*u = c_tree_normalize(c_vec3_cross(axis, helper));
+	*u = c_vec3_normalize(c_vec3_cross(axis, helper));
 	*w = c_vec3_cross(axis, *u);
 }
 
@@ -77,25 +57,25 @@ static bool c_mesh_tree_add_facing_triangle(c_vertex_t** vertices, int32_t* vert
 	return c_mesh_tree_add_triangle(vertices, vertex_count, vertex_capacity, indices, index_count, index_capacity, v0, v1, v2, color);
 }
 
-static bool c_mesh_generate_add_center_wood(c_vertex_t** vertices, int32_t* vertex_count, int32_t* vertex_capacity, int32_t** indices, int32_t* index_count, int32_t* index_capacity, float radius, float height, ALLEGRO_COLOR color)
+static bool c_mesh_generate_add_center_wood(c_vertex_t** vertices, int32_t* vertex_count, int32_t* vertex_capacity, int32_t** indices, int32_t* index_count, int32_t* index_capacity, float radius, float height, int32_t stump_count, float stump_radius, ALLEGRO_COLOR color)
 {
 	if (!vertices || !vertex_count || !vertex_capacity || !indices || !index_count || !index_capacity)
 	{
 		return false;
 	}
 
+	float angle_arc = 2.0f * (float)ALLEGRO_PI / (float)stump_count;
+
 	c_vertex_t top_center = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, color };
 
-	float wood_radius = radius * 0.1f; // 10% of the tree radius
-
 	// add 4 triangles to form a square pyramid (wooden trunk) that ends in the tree's apex
-	for (int32_t i = 0; i < 4; ++i)
+	for (int32_t i = 0; i < stump_count; ++i)
 	{
-		float angle0 = (float)i * (3.14159265358979323846f / 2.0f);
-		float angle1 = (float)(i + 1) * (3.14159265358979323846f / 2.0f);
+		float angle0 = (float)i * angle_arc;
+		float angle1 = (float)(i + 1) * angle_arc;
 
-		c_vec3_t v0 = { wood_radius * cosf(angle0), -height, wood_radius * sinf(angle0) };
-		c_vec3_t v1 = { wood_radius * cosf(angle1), -height, wood_radius * sinf(angle1) };
+		c_vec3_t v0 = { stump_radius * cosf(angle0), -height, stump_radius * sinf(angle0) };
+		c_vec3_t v1 = { stump_radius * cosf(angle1), -height, stump_radius * sinf(angle1) };
 
 		// halfway up the trunk, so the faces point away from it
 		c_vec3_t axis_point = { 0.0f, -height * 0.5f, 0.0f };
@@ -119,19 +99,19 @@ static bool c_mesh_generate_add_branch(c_vertex_t** vertices, int32_t* vertex_co
 
 	c_vec3_t u, w;
 	c_tree_basis(axis, &u, &w);
-	c_vec3_t tip = c_tree_add(base, c_tree_scale(axis, length));
+	c_vec3_t tip = c_vec3_add(base, c_vec3_scale(axis, length));
 
 	for (int32_t i = 0; i < 4; ++i)
 	{
-		float angle0 = (float)i * (C_TREE_PI / 2.0f);
-		float angle1 = (float)(i + 1) * (C_TREE_PI / 2.0f);
+		float angle0 = (float)i * ((float)ALLEGRO_PI / 2.0f);
+		float angle1 = (float)(i + 1) * ((float)ALLEGRO_PI / 2.0f);
 
-		c_vec3_t v0 = c_tree_add(base, c_tree_add(c_tree_scale(u, thickness * cosf(angle0)), c_tree_scale(w, thickness * sinf(angle0))));
-		c_vec3_t v1 = c_tree_add(base, c_tree_add(c_tree_scale(u, thickness * cosf(angle1)), c_tree_scale(w, thickness * sinf(angle1))));
+		c_vec3_t v0 = c_vec3_add(base, c_vec3_add(c_vec3_scale(u, thickness * cosf(angle0)), c_vec3_scale(w, thickness * sinf(angle0))));
+		c_vec3_t v1 = c_vec3_add(base, c_vec3_add(c_vec3_scale(u, thickness * cosf(angle1)), c_vec3_scale(w, thickness * sinf(angle1))));
 
 		// point on the branch axis level with this face, used to decide which way is outward
 		c_vec3_t centroid = { (v0.m_x + v1.m_x + tip.m_x) / 3.0f, (v0.m_y + v1.m_y + tip.m_y) / 3.0f, (v0.m_z + v1.m_z + tip.m_z) / 3.0f };
-		c_vec3_t axis_point = c_tree_add(base, c_tree_scale(axis, c_vec3_dot(c_vec3_sub(centroid, base), axis)));
+		c_vec3_t axis_point = c_vec3_add(base, c_vec3_scale(axis, c_vec3_dot(c_vec3_sub(centroid, base), axis)));
 
 		if (!c_mesh_tree_add_facing_triangle(vertices, vertex_count, vertex_capacity, indices, index_count, index_capacity, v0, v1, tip, axis_point, color))
 		{
@@ -156,26 +136,26 @@ static bool c_mesh_generate_add_leaves(c_vertex_t** vertices, int32_t* vertex_co
 	int32_t leaf_count = c_rand_int(40, 50);
 	for (int32_t i = 0; i < leaf_count; ++i)
 	{
-		c_vec3_t attach = c_tree_add(base, c_tree_scale(axis, length * c_rand_float(0.1f, 1.0f)));
+		c_vec3_t attach = c_vec3_add(base, c_vec3_scale(axis, length * c_rand_float(0.1f, 1.0f)));
 
 		// leaf direction: tilted away from the branch axis by pitch, spun around it by yaw
 		float pitch = c_rand_float(0.35f, 1.2f);
-		float yaw = c_rand_float(0.0f, 2.0f * C_TREE_PI);
-		c_vec3_t around = c_tree_add(c_tree_scale(u, cosf(yaw)), c_tree_scale(w, sinf(yaw)));
-		c_vec3_t dir = c_tree_normalize(c_tree_add(c_tree_scale(axis, cosf(pitch)), c_tree_scale(around, sinf(pitch))));
+		float yaw = c_rand_float(0.0f, 2.0f * (float)ALLEGRO_PI);
+		c_vec3_t around = c_vec3_add(c_vec3_scale(u, cosf(yaw)), c_vec3_scale(w, sinf(yaw)));
+		c_vec3_t dir = c_vec3_normalize(c_vec3_add(c_vec3_scale(axis, cosf(pitch)), c_vec3_scale(around, sinf(pitch))));
 
 		// random roll of the leaf blade around its own direction
-		float roll = c_rand_float(0.0f, C_TREE_PI);
-		c_vec3_t side0 = c_tree_normalize(c_vec3_cross(dir, axis));
+		float roll = c_rand_float(0.0f, (float)ALLEGRO_PI);
+		c_vec3_t side0 = c_vec3_normalize(c_vec3_cross(dir, axis));
 		c_vec3_t side1 = c_vec3_cross(dir, side0);
-		c_vec3_t side = c_tree_add(c_tree_scale(side0, cosf(roll)), c_tree_scale(side1, sinf(roll)));
+		c_vec3_t side = c_vec3_add(c_vec3_scale(side0, cosf(roll)), c_vec3_scale(side1, sinf(roll)));
 
 		float leaf_length = length * c_rand_float(0.15f, 0.3f);
 		float leaf_half_width = leaf_length * c_rand_float(0.15f, 0.25f);
 
-		c_vec3_t a = c_tree_add(attach, c_tree_scale(side, leaf_half_width));
-		c_vec3_t b = c_tree_add(attach, c_tree_scale(side, -leaf_half_width));
-		c_vec3_t tip = c_tree_add(attach, c_tree_scale(dir, leaf_length));
+		c_vec3_t a = c_vec3_add(attach, c_vec3_scale(side, leaf_half_width));
+		c_vec3_t b = c_vec3_add(attach, c_vec3_scale(side, -leaf_half_width));
+		c_vec3_t tip = c_vec3_add(attach, c_vec3_scale(dir, leaf_length));
 
 		// both windings so the leaf is visible from either side
 		if (!c_mesh_tree_add_triangle(vertices, vertex_count, vertex_capacity, indices, index_count, index_capacity, a, b, tip, color) ||
@@ -188,7 +168,7 @@ static bool c_mesh_generate_add_leaves(c_vertex_t** vertices, int32_t* vertex_co
 	return true;
 }
 
-bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t num_points, float radius, float height, ALLEGRO_COLOR color)
+bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t num_points, float radius, float height, int32_t stump_count, float stump_radius, ALLEGRO_COLOR color)
 {
 	c_vertex_t* vertices = NULL;
 	int32_t* indices = NULL;
@@ -200,7 +180,7 @@ bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t nu
 	int32_t mesh_vertex_count = 0;
 	bool rv = false;
 
-	if (!mesh || !decl || num_points < 4)
+	if (!mesh || !decl || num_points < 4 || stump_count < 3)
 	{
 		fprintf(stderr, "invalid tree mesh parameters!\n");
 		return false;
@@ -224,7 +204,7 @@ bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t nu
 	result->m_anchor_count = num_points;
 
 	// 1. Add the center wood trunk
-	if (!c_mesh_generate_add_center_wood(&vertices, &vertex_count, &vertex_capacity, &indices, &index_count, &index_capacity, radius, height, color))
+	if (!c_mesh_generate_add_center_wood(&vertices, &vertex_count, &vertex_capacity, &indices, &index_count, &index_capacity, radius, height, stump_count, stump_radius, color))
 	{
 		goto cleanup;
 	}
@@ -233,13 +213,21 @@ bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t nu
 	for (int32_t i = 0; i < num_points; ++i)
 	{
 		float t = ((float)i + c_rand_float(0.0f, 1.0f)) / (float)num_points; // 0 = bottom, 1 = top
-		float azimuth = c_rand_float(0.0f, 2.0f * C_TREE_PI);
-		float pitch = c_rand_float(-0.5f, 0.1f); // mostly drooping slightly downward
+		float azimuth = c_rand_float(0.0f, 2.0f * (float)ALLEGRO_PI);
+		float length = radius * (1.0f - t) * c_rand_float(0.8f, 1.2f); // shrinks to nothing at the apex
+		float thickness = radius * 0.06f * (1.0f - t);
+
+		// droop slightly, but never let the tip sit more than C_TREE_MAX_DROP * height below where the branch starts
+		float min_pitch = -0.35f;
+		if (length > 1e-6f)
+		{
+			float limit = -asinf(fminf(1.0f, C_TREE_MAX_DROP * height / length));
+			min_pitch = fmaxf(min_pitch, limit);
+		}
+		float pitch = c_rand_float(min_pitch, 0.1f);
 
 		c_vec3_t base = { 0.0f, -height + (C_TREE_TRUNK_BARE + (1.0f - C_TREE_TRUNK_BARE) * t) * height, 0.0f };
 		c_vec3_t axis = { cosf(azimuth) * cosf(pitch), sinf(pitch), sinf(azimuth) * cosf(pitch) };
-		float length = radius * (1.0f - t) * c_rand_float(0.8f, 1.2f); // shrinks to nothing at the apex
-		float thickness = radius * 0.06f * (1.0f - t);
 
 		if (!c_mesh_generate_add_branch(&vertices, &vertex_count, &vertex_capacity, &indices, &index_count, &index_capacity, base, axis, length, thickness, color))
 		{
@@ -252,7 +240,7 @@ bool c_mesh_generate_tree(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, int32_t nu
 		}
 
 		// a spot near the end of the branch where an ornament can hang
-		result->m_anchors[i] = c_tree_add(base, c_tree_scale(axis, length * c_rand_float(0.7f, 0.95f)));
+		result->m_anchors[i] = c_vec3_add(base, c_vec3_scale(axis, length * c_rand_float(0.7f, 0.95f)));
 	}
 
 	c_vertex_calculate_normals(vertices, vertex_count, indices, index_count);

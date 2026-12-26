@@ -1,12 +1,14 @@
 #include "c_common.h"
 
-bool c_mesh_generate_star(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t num_points, float radius, float thickness, ALLEGRO_COLOR color)
+bool c_mesh_generate_star(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t num_points, float scale, float star_thickness, ALLEGRO_COLOR color)
 {
 	c_vertex_t* vertices = NULL;
 	int32_t* indices = NULL;
 	c_mesh_t* result = NULL;
 	int32_t index_count = 0;
 	bool rv = false;
+	float radius = 1.0f;
+	float thickness = 0.5f;
 
 	if (!mesh || !decl || num_points < 3 || num_points > INT32_MAX / 12 ||
 		num_points > (SIZE_MAX / sizeof(c_vertex_t) - 2) / 2 ||
@@ -104,7 +106,7 @@ bool c_mesh_generate_star(c_mesh_t** mesh, ALLEGRO_VERTEX_DECL* decl, size_t num
 
 	c_vertex_calculate_normals(vertices, vertex_count, indices, index_count);
 	c_vertex_center(vertices, vertex_count);
-	c_vertex_scale_to_fit(vertices, vertex_count, 0.1f, 0.1f, 0.1f);
+	c_vertex_scale(vertices, vertex_count, scale);
 
 	result = (c_mesh_t*)al_malloc(sizeof(c_mesh_t));
 	if (!result)
